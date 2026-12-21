@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Dashboard Arcor | Isola Foods</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <!-- PANTALLA DE LOGIN SEGURA -->
+  <div id="login-screen" class="login-overlay">
+    <div class="login-card">
+      <div class="login-logos">
+        <img src="assets/logo-isola.png" alt="Isola Foods" class="login-logo-isola" />
+        <div class="logo-divider"></div>
+        <img src="assets/logo-arcor.png" alt="Arcor" class="login-logo-arcor" />
+      </div>
+      <div class="login-header">
+        <h1>Portal Comercial Arcor</h1>
+        <p>Acceso restringido de solo lectura · Datos cifrados AES-256</p>
+      </div>
+      <form id="login-form" autocomplete="off">
+        <div class="form-group">
+          <label for="login-user">Usuario</label>
+          <input id="login-user" type="text" placeholder="Ingresa tu usuario" required autofocus />
+        </div>
+        <div class="form-group">
+          <label for="login-pass">Clave</label>
+          <div class="pass-wrap">
+            <input id="login-pass" type="password" placeholder="Ingresa tu clave" required />
+            <button type="button" id="toggle-pass" class="btn-eye" title="Mostrar/Ocultar clave">👁</button>
+          </div>
+        </div>
+        <div id="login-error" class="login-error hidden"></div>
+        <button type="submit" id="login-submit" class="btn-login">
+          <span class="btn-login-text">Ingresar al Dashboard</span>
+          <span class="btn-login-spinner hidden">Descifrando datos...</span>
+        </button>
+      </form>
+      <div class="login-footer">
+        <span class="lock-badge">🔒 Conexión protegida · Actualización diaria 9:00 AM</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- APLICACIÓN PRINCIPAL DEL DASHBOARD -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- BARRA SUPERIOR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <img src="assets/logo-isola.png" alt="Isola Foods" class="header-logo-isola" />
+        <img src="assets/logo-arcor.png" alt="Arcor" class="header-logo-arcor" />
+      </div>
+
+      <div class="topbar-center">
+        <h1 id="page-title" class="page-title">RESUMEN</h1>
+        <nav class="page-tabs" role="tablist">
+          <button class="page-tab active" data-page="RESUMEN" role="tab">RESUMEN</button>
+          <button class="page-tab" data-page="DETALLE" role="tab">DETALLE</button>
+          <button class="page-tab" data-page="TABLA" role="tab">TABLA</button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <!-- Filtro MARCA (oculto en pestaña TABLA para replicar PBI, o accesible) -->
+        <div id="marca-slicer-wrap" class="slicer-box">
+          <span class="slicer-label">MARCA</span>
+          <div class="multi-dropdown" id="marca-dropdown">
+            <button type="button" class="multi-dropdown-btn" id="marca-btn">
+              <span id="marca-btn-text">Todas</span>
+              <span class="caret">▾</span>
+            </button>
+            <div class="multi-dropdown-menu hidden" id="marca-menu">
+              <div class="dropdown-search-wrap">
+                <input type="text" id="marca-search" placeholder="Buscar marca..." />
+              </div>
+              <div class="dropdown-actions">
+                <button type="button" id="marca-select-all">Todas</button>
+                <button type="button" id="marca-clear">Limpiar</button>
+              </div>
+              <div class="dropdown-list" id="marca-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Selector UNIDAD (CAJAS / $) -->
+        <div class="unidad-slicer" id="unidad-slicer" role="group" aria-label="Unidad de medida">
+          <button type="button" class="unidad-btn active" data-unidad="CAJAS">CAJAS</button>
+          <button type="button" class="unidad-btn" data-unidad="$">$</button>
+        </div>
+
+        <!-- Acciones adicionales -->
+        <div class="header-actions">
+          <button type="button" id="btn-more-filters" class="btn-icon-text" title="Filtros adicionales (Mes, Canal, Sucursal, Producto)">
+            <span>⚙ Filtros</span>
+            <span id="active-filter-badge" class="badge-count hidden">0</span>
+          </button>
+          <button type="button" id="btn-reset-all" class="btn-icon-text btn-reset hidden" title="Restablecer todos los filtros">
+            ✕ Limpiar
+          </button>
+          <button type="button" id="btn-logout" class="btn-icon-text btn-logout" title="Cerrar sesión">
+            Salir
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- BARRA DE ESTADO / FILTROS ACTIVOS -->
+    <div class="status-strip">
+      <div id="active-chips" class="active-chips">
+        <span class="chip-info">Mostrando todos los datos · Haz clic en cualquier barra, porción o fila para filtrar dinámicamente</span>
+      </div>
+      <div class="meta-info">
+        <span id="demo-badge" class="demo-badge hidden">DATOS DE PRUEBA</span>
+        <span id="meta-updated">Actualizado: --</span>
+      </div>
+    </div>
+
+    <!-- PANEL DESPLEGABLE DE FILTROS ADICIONALES -->
+    <aside id="filter-drawer" class="filter-drawer hidden">
+      <div class="filter-drawer-inner">
+        <div class="drawer-filter-col">
+          <label for="filter-mes">Mes</label>
+          <select id="filter-mes" multiple size="4"></select>
+        </div>
+        <div class="drawer-filter-col">
+          <label for="filter-canal">Canal (Modelo)</label>
+          <select id="filter-canal" multiple size="4"></select>
+        </div>
+        <div class="drawer-filter-col">
+          <label for="filter-sucursal">Sucursal</label>
+          <select id="filter-sucursal" multiple size="4"></select>
+        </div>
+        <div class="drawer-filter-col">
+          <label for="filter-producto">Producto (SKU)</label>
+          <input type="text" id="filter-producto-search" placeholder="Filtrar texto de producto..." class="drawer-text-input" />
+        </div>
+        <div class="drawer-actions-col">
+          <button type="button" id="drawer-clear-btn" class="btn-secondary">Limpiar estos filtros</button>
+          <button type="button" id="drawer-close-btn" class="btn-primary">Cerrar panel</button>
+          <p class="drawer-hint">Tip: Usa Ctrl+Clic para seleccionar varios meses, canales o sucursales.</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== PÁGINA 1: RESUMEN ==================== -->
+    <main id="page-RESUMEN" class="dashboard-page">
+      <div class="resumen-grid">
+        <!-- Columna izquierda (KPIs + Gráfico combinado) -->
+        <div class="resumen-left">
+          <!-- Tarjetas KPI -->
+          <section class="kpi-section">
+            <div class="kpi-toolbar">
+              <span class="kpi-section-hint" id="kpi-proy-hint">Proyección YTD calculada por días hábiles</span>
+              <button type="button" class="btn-excel" data-export="resumen_kpis" title="Descargar KPIs a Excel">
+                ⬇ Excel
+              </button>
+            </div>
+            <div class="kpi-cards-row">
+              <div class="kpi-card">
+                <div class="kpi-value" id="kpi-vts-2024">--</div>
+                <div class="kpi-label" id="lbl-vts-2024">VTS 2024</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-value" id="kpi-vts-2025">--</div>
+                <div class="kpi-label" id="lbl-vts-2025">VTS 2025</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-value" id="kpi-vts-2026">--</div>
+                <div class="kpi-label" id="lbl-vts-2026">VTS 2026</div>
+              </div>
+              <div class="kpi-card" id="kpi-var-card">
+                <div class="kpi-value" id="kpi-var-proy">--</div>
+                <div class="kpi-label">VAR%</div>
+                <div class="kpi-sub" id="kpi-var-sub">YTD Proy vs SPLY</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Gráfico combinado mensual -->
+          <section class="visual-card combo-card">
+            <div class="visual-header">
+              <h2 class="visual-title">VENTAS Y VARIACIÓN MES A MES</h2>
+              <div class="visual-actions">
+                <button type="button" class="btn-excel" data-export="resumen_mensual" title="Descargar tabla de datos a Excel">
+                  ⬇ Excel
+                </button>
+              </div>
+            </div>
+            <div id="chart-resumen-mensual" class="chart-container"></div>
+          </section>
+        </div>
+
+        <!-- Columna derecha (Torta Canales + Barras Marcas/SKU) -->
+        <div class="resumen-right">
+          <section class="visual-card pie-card">
+            <div class="visual-header">
+              <h2 class="visual-title">PESO DE CANALES EN AÑO ACTUAL</h2>
+              <div class="visual-actions">
+                <button type="button" class="btn-excel" data-export="resumen_canales" title="Descargar peso de canales a Excel">
+                  ⬇ Excel
+                </button>
+              </div>
+            </div>
+            <div id="chart-resumen-canales" class="chart-container"></div>
+          </section>
+
+          <section class="visual-card bar-card">
+            <div class="visual-header">
+              <h2 class="visual-title">PESO DE MARCAS Y SKU EN AÑO ACTUAL</h2>
+              <div class="visual-actions">
+                <div class="mini-toggle" id="drill-marcas-toggle">
+                  <button type="button" class="mini-toggle-btn active" data-level="marca">Marca</button>
+                  <button type="button" class="mini-toggle-btn" data-level="producto">SKU</button>
+                </div>
+                <button type="button" class="btn-excel" data-export="resumen_marcas" title="Descargar marcas/SKU a Excel">
+                  ⬇ Excel
+                </button>
+              </div>
+            </div>
+            <div id="chart-resumen-marcas" class="chart-container"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== PÁGINA 2: DETALLE ==================== -->
+    <main id="page-DETALLE" class="dashboard-page hidden">
+      <div class="detalle-top-grid">
+        <!-- Matriz DETALLE MARCAS -->
+        <section class="visual-card detalle-marcas-card">
+          <div class="visual-header">
+            <h2 class="visual-title">DETALLE MARCAS</h2>
+            <div class="visual-actions">
+              <button type="button" id="btn-expand-marcas" class="btn-mini" title="Expandir / Contraer SKUs">Expandir</button>
+              <button type="button" class="btn-excel" data-export="detalle_marcas" title="Descargar Detalle Marcas a Excel">
+                ⬇ Excel
+              </button>
+            </div>
+          </div>
+          <div class="table-scroll" id="table-detalle-marcas"></div>
+        </section>
+
+        <!-- Gráfico VAR % YTD - MARCAS (Activas) -->
+        <section class="visual-card detalle-var-card">
+          <div class="visual-header">
+            <h2 class="visual-title">VAR % YTD - MARCAS (Activas)</h2>
+            <div class="visual-actions">
+              <button type="button" class="btn-excel" data-export="detalle_var_marcas" title="Descargar VAR% Marcas Activas a Excel">
+                ⬇ Excel
+              </button>
+            </div>
+          </div>
+          <div id="chart-detalle-var-marcas" class="chart-container"></div>
+        </section>
+      </div>
+
+      <div class="detalle-bottom-grid">
+        <!-- Matriz DETALLE CANAL-SKU-DESCRIPCIÓN-AÑO-MES -->
+        <section class="visual-card detalle-canal-card">
+          <div class="visual-header">
+            <h2 class="visual-title">DETALLE CANAL-SKU-DESCRIPCIÓN-AÑO-MES</h2>
+            <div class="visual-actions">
+              <input type="text" id="search-detalle-canal" class="inline-search" placeholder="Buscar SKU o descripción..." />
+              <div class="mini-toggle" id="detalle-cols-toggle">
+                <button type="button" class="mini-toggle-btn active" data-mode="year">Año</button>
+                <button type="button" class="mini-toggle-btn" data-mode="yearmonth">Año + Mes</button>
+              </div>
+              <button type="button" class="btn-excel" data-export="detalle_canal_sku" title="Descargar Detalle Canal-SKU a Excel">
+                ⬇ Excel
+              </button>
+            </div>
+          </div>
+          <div class="table-scroll" id="table-detalle-canal"></div>
+        </section>
+
+        <!-- Tabla INVENTARIO ACTUAL - SKU -->
+        <section class="visual-card detalle-inv-card">
+          <div class="visual-header">
+            <h2 class="visual-title">INVENTARIO ACTUAL - SKU</h2>
+            <div class="visual-actions">
+              <input type="text" id="search-detalle-inv" class="inline-search inline-search-sm" placeholder="Buscar SKU..." />
+              <button type="button" class="btn-excel" data-export="detalle_inventario" title="Descargar Inventario Actual a Excel">
+                ⬇ Excel
+              </button>
+            </div>
+          </div>
+          <div class="table-scroll" id="table-detalle-inv"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ==================== PÁGINA 3: TABLA ==================== -->
+    <main id="page-TABLA" class="dashboard-page hidden">
+      <div class="tabla-page-wrap">
+        <section class="visual-card tabla-main-card">
+          <div class="visual-header">
+            <h2 class="visual-title">VENTAS AÑO ACTUAL VS STOCK ACTUAL POR SKU</h2>
+            <div class="visual-actions">
+              <input type="text" id="search-tabla-main" class="inline-search" placeholder="Buscar código o producto..." />
+              <button type="button" class="btn-excel" data-export="tabla_vts_stock" title="Descargar Tabla Ventas vs Stock a Excel">
+                ⬇ Excel
+              </button>
+            </div>
+          </div>
+          <div class="table-scroll" id="table-main-vts-stock"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
